@@ -1,27 +1,52 @@
-const pool = require("../db/database");
+
+const Product = require("../models/Product");
+const Order = require("../models/Order");
+const User = require("../models/User");
 
 const getDashboardStats = async () => {
-  const result = await pool.query(`
-    SELECT
-      (SELECT COUNT(*) FROM products) AS total_products,
+  const [
+    totalProducts,
+    activeProducts,
+    totalOrders,
+    pendingOrders,
+    totalCustomers,
+    revenueResult,
+  ] = await Promise.all([
+    Product.countDocuments(),
 
-      (SELECT COUNT(*)
-       FROM products
-       WHERE is_active = true) AS active_products,
+    Product.countDocuments({ is_active: true }),
 
-      (SELECT COUNT(*) FROM orders) AS total_orders,
+    Order.countDocuments(),
 
-      (SELECT COUNT(*)
-       FROM orders
-       WHERE status = 'pending') AS pending_orders,
+    Order.countDocuments({ status: "pending" }),
 
-      (SELECT COUNT(*) FROM users) AS total_customers,
+    User.countDocuments(),
 
-      (SELECT COALESCE(SUM(price * quantity), 0)
-       FROM order_items) AS total_revenue
-  `);
+    Order.aggregate([
+      {
+        $unwind: "$items",
+      },
+      {
+        $group: {
+          _id: null,
+          total: {
+            $sum: {
+              $multiply: ["$items.price", "$items.quantity"],
+            },
+          },
+        },
+      },
+    ]),
+  ]);
 
-  return result.rows[0];
+  return {
+    total_products: totalProducts,
+    active_products: activeProducts,
+    total_orders: totalOrders,
+    pending_orders: pendingOrders,
+    total_customers: totalCustomers,
+    total_revenue: revenueResult[0]?.total ?? 0,
+  };
 };
 
 module.exports = {

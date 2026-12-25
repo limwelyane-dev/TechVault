@@ -1,29 +1,31 @@
-const pool = require("../db/database");
+
+const User = require("../models/User");
 const bcrypt = require("bcrypt");
 
 const createUser = async (name, email, password) => {
-    const hashedPassword = await bcrypt.hash(password, 10);
+  const hashedPassword = await bcrypt.hash(password, 10);
 
-    const result = await pool.query(
-        `INSERT INTO users (name, email, password)
-        VALUES ($1, $2, $3)
-        RETURNING id, name, email`,
-        [name, email, hashedPassword]
-    );
+  const user = await User.create({
+    name,
+    email,
+    password: hashedPassword,
+  });
 
-    return result.rows[0];
-}
+  return {
+    _id: user._id,
+    name: user.name,
+    email: user.email,
+    role: user.role,
+  };
+};
 
-const findUserByEmail = async(email) => {
-    const result = await pool.query(
-        `SELECT * FROM users WHERE email = $1`,
-        [email]
-    );
-
-    return result.rows[0]
+const findUserByEmail = async (email) => {
+  return await User.findOne({
+    email: email.toLowerCase().trim(),
+  }).select("+password");
 };
 
 module.exports = {
-    createUser,
-    findUserByEmail,
+  createUser,
+  findUserByEmail,
 };

@@ -35,7 +35,6 @@ function ProductManagement() {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
 
-  // Edit state
   const [editingProductId, setEditingProductId] =
     useState(null);
 

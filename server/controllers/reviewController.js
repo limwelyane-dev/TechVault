@@ -1,4 +1,6 @@
 
+const mongoose = require("mongoose");
+
 const {
   createReview,
   getProductReviews,
@@ -9,16 +11,9 @@ const submitReview = async (req, res, next) => {
   try {
     const { product_id, order_id, rating, comment } = req.body;
 
-    console.log("Review request body:", req.body);
-    console.log("Value types:", {
-      product_id: typeof product_id,
-      order_id: typeof order_id,
-      rating: typeof rating,
-    });
-
     if (
-      !Number.isInteger(product_id) ||
-      !Number.isInteger(order_id) ||
+      !mongoose.isValidObjectId(product_id) ||
+      !mongoose.isValidObjectId(order_id) ||
       !Number.isInteger(rating) ||
       rating < 1 ||
       rating > 5
@@ -38,7 +33,6 @@ const submitReview = async (req, res, next) => {
       });
     }
 
-    // Assumes your authentication middleware sets req.user.id.
     const userId = req.user.id;
 
     const review = await createReview({
@@ -54,7 +48,8 @@ const submitReview = async (req, res, next) => {
       review,
     });
   } catch (error) {
-    if (error.code === "23505") {
+  
+    if (error.code === 11000) {
       return res.status(409).json({
         message: "You have already reviewed this product for this order.",
       });
@@ -66,9 +61,9 @@ const submitReview = async (req, res, next) => {
 
 const getReviews = async (req, res, next) => {
   try {
-    const productId = Number(req.params.productId);
+    const { productId } = req.params;
 
-    if (!Number.isInteger(productId) || productId < 1) {
+    if (!mongoose.isValidObjectId(productId)) {
       return res.status(400).json({
         message: "Invalid product ID.",
       });
@@ -79,7 +74,10 @@ const getReviews = async (req, res, next) => {
       getProductRatingSummary(productId),
     ]);
 
-    res.json({ reviews, summary });
+    res.json({
+      reviews,
+      summary,
+    });
   } catch (error) {
     next(error);
   }

@@ -5,7 +5,6 @@ function AdminProducts() {
   return (
     <div className="mx-auto max-w-7xl px-4 py-6 sm:px-5 lg:px-6 space-y-8">
 
-      {/* Page Header */}
       <section>
         <div className="mb-2 flex items-center gap-2">
           <div className="h-6 w-1 rounded-full bg-blue-600" />

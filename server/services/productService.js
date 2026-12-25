@@ -1,83 +1,104 @@
-const pool = require("../db/database");
 
+const mongoose = require("mongoose");
+
+const Product = require("../models/Product");
 
 const getAllProducts = async () => {
-  const result = await pool.query(`
-    SELECT
-      p.*,
-      COALESCE(ROUND(AVG(r.rating), 1), 0) AS average_rating,
-      COUNT(r.id)::INTEGER AS review_count
-    FROM products p
-    LEFT JOIN reviews r
-      ON r.product_id = p.id
-    WHERE p.is_active = true
-    GROUP BY p.id
-    ORDER BY p.id DESC
-  `);
-
-  return result.rows;
+  return Product.aggregate([
+    {
+      $match: {
+        is_active: true,
+      },
+    },
+    {
+      $lookup: {
+        from: "reviews",
+        localField: "_id",
+        foreignField: "productId",
+        as: "reviews",
+      },
+    },
+    {
+      $addFields: {
+        id: { $toString: "$_id" },
+        average_rating: {
+          $ifNull: [
+            { $round: [{ $avg: "$reviews.rating" }, 1] },
+            0,
+          ],
+        },
+        review_count: {
+          $size: "$reviews",
+        },
+      },
+    },
+    {
+      $project: {
+        reviews: 0,
+      },
+    },
+    {
+      $sort: {
+        createdAt: -1,
+      },
+    },
+  ]);
 };
 
-
 const getAllProductsForAdmin = async () => {
-  const result = await pool.query(
-    `SELECT *
-    FROM products
-    ORDER By id DESC`
-  );
-
-  return result.rows;
+  return Product.find().sort({ createdAt: -1 });
 };
 
 const createProduct = async (name, price, category, image_url) => {
-  console.log("IMAGE URL:", image_url);
-
-  const result = await pool.query(
-    `INSERT INTO products (name, price, category, image_url)
-    VALUES ($1, $2, $3, $4)
-    RETURNING *`,
-    [name, price, category, image_url]
-  );
-
-  console.log("CREATED PRODUCT:", result.rows[0]);
-
-  return result.rows[0];
+  return Product.create({
+    name,
+    price,
+    category,
+    image_url,
+  });
 };
 
 const updateProduct = async (id, name, price, category) => {
-  const result = await pool.query(
-    `UPDATE products
-    SET name = $1, price = $2, category = $3
-    WHERE id = $4
-    RETURNING *`,
-    [name, price, category, id]
-  );
+  if (!mongoose.isValidObjectId(id)) return null;
 
-  return result.rows[0];
-}
+  return Product.findByIdAndUpdate(
+    id,
+    {
+      name,
+      price,
+      category,
+    },
+    {
+      new: true,
+      runValidators: true,
+    }
+  );
+};
 
 const deleteProduct = async (id) => {
-  const result = await pool.query(
-    `UPDATE products
-     SET is_active = false
-     WHERE id = $1
-     RETURNING *`,
-    [id]
-  );
+  if (!mongoose.isValidObjectId(id)) return null;
 
-  return result.rows[0];
+  return Product.findByIdAndUpdate(
+    id,
+    { is_active: false },
+    {
+      new: true,
+      runValidators: true,
+    }
+  );
 };
 
 const restoreProduct = async (id) => {
-  const result = await pool.query(
-    `UPDATE products
-     SET is_active = true
-     WHERE id = $1
-     RETURNING *`,
-    [id]
-  );
+  if (!mongoose.isValidObjectId(id)) return null;
 
-  return result.rows[0];
+  return Product.findByIdAndUpdate(
+    id,
+    { is_active: true },
+    {
+      new: true,
+      runValidators: true,
+    }
+  );
 };
 
 module.exports = {

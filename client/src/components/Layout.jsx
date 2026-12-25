@@ -127,8 +127,7 @@ function Layout() {
             >
               Home
             </Link>
-
-            {/* Shop */}
+            
             <Link
               to="/all-products"
               className={`

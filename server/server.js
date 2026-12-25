@@ -1,18 +1,12 @@
+
 require("dotenv").config();
 
 const express = require("express");
-const pool = require("./db/database");
-
 const cors = require("cors");
-
-const allowedOrigins = [
-  "http://localhost:5173",
-  "https://tech-vault-azure.vercel.app",
-  "https://tech-vault-d9ns9tq12-lim-5097.vercel.app",
-];
-
 const helmet = require("helmet");
 const rateLimit = require("express-rate-limit");
+
+const connectDB = require("./config/db");
 
 const productRoutes = require("./routes/productRoutes");
 const authRoutes = require("./routes/authRoutes");
@@ -24,6 +18,12 @@ const reviewRoutes = require("./routes/reviewRoutes");
 const errorMiddleware = require("./middleware/errorMiddleware");
 
 const app = express();
+
+const allowedOrigins = [
+  "http://localhost:5173",
+  "https://tech-vault-azure.vercel.app",
+  "https://tech-vault-d9ns9tq12-lim-5097.vercel.app",
+];
 
 app.use(
   cors({
@@ -39,6 +39,7 @@ app.use(
 
 app.use(helmet());
 app.use(express.json());
+
 app.use("/api/upload", uploadRoutes);
 
 const apiLimiter = rateLimit({
@@ -61,14 +62,17 @@ app.use(errorMiddleware);
 
 const PORT = process.env.PORT || 5000;
 
-pool.query("SELECT NOW()", (error, result) => {
-  if (error) {
-    console.error("Database connection failed:", error);
-  } else {
-    console.log("Database connected:", result.rows[0]);
-  }
-});
+const startServer = async () => {
+  try {
+    await connectDB();
 
-app.listen(PORT, () => {
-  console.log(`Server running on port ${PORT}`);
-});
+    app.listen(PORT, () => {
+      console.log(`Server running on port ${PORT}`);
+    });
+  } catch (error) {
+    console.error("Server startup failed:", error.message);
+    process.exit(1);
+  }
+};
+
+startServer();

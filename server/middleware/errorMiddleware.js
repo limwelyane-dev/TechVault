@@ -1,30 +1,40 @@
+
 const errorMiddleware = (err, req, res, next) => {
   console.error(err);
 
-  // PostgreSQL unique constraint violation
-  if (err.code === "23505") {
+  if (err.code === 11000) {
     return res.status(409).json({
-      message: "A record with this value already exists",
+      message: "A record with this value already exists.",
     });
   }
 
-  // PostgreSQL foreign key violation
-  if (err.code === "23503") {
+
+  if (err.name === "ValidationError") {
     return res.status(400).json({
-      message: "Referenced record does not exist",
+      message: err.message,
     });
   }
 
-  // PostgreSQL not-null violation
-  if (err.code === "23502") {
+  if (err.name === "CastError") {
     return res.status(400).json({
-      message: "Required database field is missing",
+      message: "Invalid ID format.",
     });
   }
 
-  // Default error
-  res.status(500).json({
-    message: "Internal server error",
+  if (err.name === "StrictModeError") {
+    return res.status(400).json({
+      message: "Invalid data provided.",
+    });
+  }
+
+  if (err.statusCode) {
+    return res.status(err.statusCode).json({
+      message: err.message,
+    });
+  }
+
+  return res.status(500).json({
+    message: "Internal server error.",
   });
 };
 

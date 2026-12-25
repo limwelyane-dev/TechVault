@@ -1,4 +1,5 @@
 import { ShieldCheck, Truck, Headphones, Star } from "lucide-react";
+import authBackground from "/authBackground.avif"
 
 function Feature({ icon, title, text }) {
   return (
@@ -27,7 +28,7 @@ export default function AuthLayout({ children }) {
       <section className="relative hidden min-h-screen overflow-hidden lg:block">
 
         <img
-          src="/authBackground.avif"
+          src={authBackground}
           alt="Modern computer workstation"
           className="absolute inset-0 h-full w-full object-cover"
         />

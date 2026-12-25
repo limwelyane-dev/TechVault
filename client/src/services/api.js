@@ -47,8 +47,6 @@ export const createProduct = (product) => {
 };
 
 export const loginUser = async (credentials) => {
-  // Login doesn't have a token yet,
-  // so we don't use apiFetch here.
   const response = await fetch(`${API_URL}/auth/login`, {
     method: "POST",
     headers: {

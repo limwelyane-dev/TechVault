@@ -1,212 +1,242 @@
 
-const pool = require("../db/database");
+const mongoose = require("mongoose");
+
+const Order = require("../models/Order");
+const Product = require("../models/Product");
+const Review = require("../models/Review");
+
+const formatOrder = (order) => {
+  if (!order) return null;
+
+  return {
+    id: order._id.toString(),
+    user_id: order.userId?.toString(),
+    status: order.status,
+    created_at: order.createdAt,
+  };
+};
 
 const createOrder = async (userId, items) => {
-  const client = await pool.connect();
-
-  try {
-    await client.query("BEGIN");
-
-    const products = [];
-
-    for (const item of items) {
-      const result = await client.query(
-        `SELECT id, price
-         FROM products
-         WHERE id = $1`,
-        [item.productId]
-      );
-
-      if (result.rows.length === 0) {
-        throw new Error(
-          `Product ${item.productId} does not exist`
-        );
-      }
-
-      products.push(result.rows[0]);
-    }
-
-    const orderResult = await client.query(
-      `INSERT INTO orders (user_id)
-       VALUES ($1)
-       RETURNING *`,
-      [userId]
-    );
-
-    const order = orderResult.rows[0];
-
-    for (const item of items) {
-      const product = products.find(
-        (product) => product.id === item.productId
-      );
-
-      await client.query(
-        `INSERT INTO order_items
-         (order_id, product_id, quantity, price)
-         VALUES ($1, $2, $3, $4)`,
-        [
-          order.id,
-          item.productId,
-          item.quantity,
-          product.price,
-        ]
-      );
-    }
-
-    await client.query("COMMIT");
-
-    return order;
-  } catch (error) {
-    await client.query("ROLLBACK");
+  if (!Array.isArray(items) || items.length === 0) {
+    const error = new Error("Order must contain at least one item.");
+    error.statusCode = 400;
     throw error;
-  } finally {
-    client.release();
   }
+
+  for (const item of items) {
+    if (!mongoose.isValidObjectId(item.productId)) {
+      const error = new Error("Invalid product ID.");
+      error.statusCode = 400;
+      throw error;
+    }
+
+    if (!Number.isInteger(item.quantity) || item.quantity < 1) {
+      const error = new Error("Quantity must be a positive integer.");
+      error.statusCode = 400;
+      throw error;
+    }
+  }
+
+  const productIds = [
+    ...new Set(items.map((item) => item.productId.toString())),
+  ];
+
+  const products = await Product.find({
+    _id: { $in: productIds },
+  }).select("_id price");
+
+  const productMap = new Map(
+    products.map((product) => [
+      product._id.toString(),
+      product,
+    ])
+  );
+
+  const orderItems = items.map((item) => {
+    const product = productMap.get(item.productId.toString());
+
+    if (!product) {
+      const error = new Error(
+        `Product ${item.productId} does not exist.`
+      );
+      error.statusCode = 400;
+      throw error;
+    }
+
+    return {
+      productId: product._id,
+      quantity: item.quantity,
+      price: product.price,
+    };
+  });
+
+  const order = await Order.create({
+    userId,
+    items: orderItems,
+  });
+
+  return formatOrder(order);
 };
 
 const getOrdersByUser = async (userId) => {
-  const result = await pool.query(
-    `SELECT
-        orders.id AS order_id,
-        orders.created_at,
-        orders.status,
-        order_items.product_id,
-        products.name AS product_name,
-        order_items.price,
-        order_items.quantity,
-        order_items.price * order_items.quantity AS subtotal,
-        EXISTS (
-          SELECT 1
-          FROM reviews
-          WHERE reviews.user_id = orders.user_id
-            AND reviews.product_id = order_items.product_id
-            AND reviews.order_id = orders.id
-        ) AS has_reviewed
-     FROM orders
-     JOIN order_items
-        ON orders.id = order_items.order_id
-     JOIN products
-        ON order_items.product_id = products.id
-     WHERE orders.user_id = $1
-     ORDER BY orders.created_at DESC`,
-    [userId]
+  const orders = await Order.find({ userId })
+    .populate("items.productId", "name")
+    .sort({ createdAt: -1 });
+
+  if (orders.length === 0) return [];
+
+  const orderIds = orders.map((order) => order._id);
+
+  const reviews = await Review.find({
+    userId,
+    orderId: { $in: orderIds },
+  }).select("orderId productId");
+
+  const reviewedSet = new Set(
+    reviews.map(
+      (review) =>
+        `${review.orderId.toString()}_${review.productId.toString()}`
+    )
   );
 
-  return result.rows;
+
+  return orders.flatMap((order) =>
+    order.items.map((item) => {
+      const product = item.productId;
+
+      return {
+        order_id: order._id.toString(),
+        created_at: order.createdAt,
+        status: order.status,
+        product_id: product?._id.toString() ?? null,
+        product_name: product?.name ?? "Product unavailable",
+        price: item.price,
+        quantity: item.quantity,
+        subtotal: item.price * item.quantity,
+        has_reviewed: product
+          ? reviewedSet.has(
+              `${order._id.toString()}_${product._id.toString()}`
+            )
+          : false,
+      };
+    })
+  );
 };
 
 const getOrderById = async (orderId, userId) => {
-  const result = await pool.query(
-    `SELECT
-        orders.id AS order_id,
-        orders.created_at,
-        products.id AS product_id,
-        products.name AS product_name,
-        order_items.price,
-        order_items.quantity,
-        order_items.price * order_items.quantity AS subtotal
-     FROM orders
-     JOIN order_items
-       ON orders.id = order_items.order_id
-     JOIN products
-       ON order_items.product_id = products.id
-     WHERE orders.id = $1
-       AND orders.user_id = $2`,
-    [orderId, userId]
-  );
+  if (!mongoose.isValidObjectId(orderId)) return [];
 
-  return result.rows;
+  const order = await Order.findOne({
+    _id: orderId,
+    userId,
+  }).populate("items.productId", "name");
+
+  if (!order) return [];
+
+  return order.items.map((item) => {
+    const product = item.productId;
+
+    return {
+      order_id: order._id.toString(),
+      created_at: order.createdAt,
+      product_id: product?._id.toString() ?? null,
+      product_name: product?.name ?? "Product unavailable",
+      price: item.price,
+      quantity: item.quantity,
+      subtotal: item.price * item.quantity,
+    };
+  });
 };
 
 const getAllOrders = async () => {
-  const result = await pool.query(
-    `SELECT
-        orders.id AS order_id,
-        orders.created_at,
-        orders.status,
-        users.id AS user_id,
-        users.name AS customer_name,
-        users.email AS customer_email,
-        order_items.product_id,
-        products.name AS product_name,
-        order_items.quantity,
-        order_items.price,
-        order_items.price * order_items.quantity AS subtotal
-     FROM orders
-     JOIN users
-       ON orders.user_id = users.id
-     JOIN order_items
-       ON orders.id = order_items.order_id
-     JOIN products
-       ON order_items.product_id = products.id
-     ORDER BY orders.created_at DESC`
-  );
+  const orders = await Order.find()
+    .populate("userId", "name email")
+    .populate("items.productId", "name")
+    .sort({ createdAt: -1 });
 
-  return result.rows;
+  return orders.flatMap((order) =>
+    order.items.map((item) => {
+      const user = order.userId;
+      const product = item.productId;
+
+      return {
+        order_id: order._id.toString(),
+        created_at: order.createdAt,
+        status: order.status,
+        user_id: user?._id.toString() ?? null,
+        customer_name: user?.name ?? "Unknown customer",
+        customer_email: user?.email ?? "",
+        product_id: product?._id.toString() ?? null,
+        product_name: product?.name ?? "Product unavailable",
+        quantity: item.quantity,
+        price: item.price,
+        subtotal: item.price * item.quantity,
+      };
+    })
+  );
 };
 
 const updateOrderStatus = async (orderId, status) => {
-  const result = await pool.query(
-    `UPDATE orders
-     SET status = $1
-     WHERE id = $2
-     RETURNING *`,
-    [status, orderId]
+  if (!mongoose.isValidObjectId(orderId)) return null;
+
+  const order = await Order.findByIdAndUpdate(
+    orderId,
+    { status },
+    {
+      new: true,
+      runValidators: true,
+    }
   );
 
-  return result.rows[0];
+  return formatOrder(order);
 };
 
-const getOrderByIdForAdmin = async (orderId) => {
-  const result = await pool.query(
-    `SELECT id, status
-     FROM orders
-     WHERE id = $1`,
-    [orderId]
-  );
 
-  return result.rows[0];
+const getOrderByIdForAdmin = async (orderId) => {
+  if (!mongoose.isValidObjectId(orderId)) return null;
+
+  const order = await Order.findById(orderId).select("_id status");
+
+  if (!order) return null;
+
+  return {
+    id: order._id.toString(),
+    status: order.status,
+  };
 };
 
 const getRecentOrders = async () => {
-  const result = await pool.query(`
-    SELECT
-      orders.id AS order_id,
-      orders.created_at,
-      orders.status,
-      users.name AS customer_name,
-      COALESCE(
-        SUM(order_items.price * order_items.quantity),
-        0
-      ) AS total
-    FROM orders
-    JOIN users
-      ON orders.user_id = users.id
-    JOIN order_items
-      ON orders.id = order_items.order_id
-    GROUP BY
-      orders.id,
-      orders.created_at,
-      orders.status,
-      users.name
-    ORDER BY orders.created_at DESC
-    LIMIT 5
-  `);
+  const orders = await Order.find()
+    .populate("userId", "name")
+    .sort({ createdAt: -1 })
+    .limit(5);
 
-  return result.rows;
+  return orders.map((order) => {
+    const total = order.items.reduce(
+      (sum, item) => sum + item.price * item.quantity,
+      0
+    );
+
+    return {
+      order_id: order._id.toString(),
+      created_at: order.createdAt,
+      status: order.status,
+      customer_name: order.userId?.name ?? "Unknown customer",
+      total,
+    };
+  });
 };
 
 const deleteOrder = async (orderId, userId) => {
-  const result = await pool.query(
-    `DELETE FROM orders
-     WHERE id = $1
-       AND user_id = $2
-       AND status IN ('delivered', 'cancelled')
-     RETURNING *`,
-    [orderId, userId]
-  );
+  if (!mongoose.isValidObjectId(orderId)) return null;
 
-  return result.rows[0];
+  const order = await Order.findOneAndDelete({
+    _id: orderId,
+    userId,
+    status: { $in: ["delivered", "cancelled"] },
+  });
+
+  return formatOrder(order);
 };
 
 module.exports = {

@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router-dom";
+import backgroundImage from "/heroBackground.png";
 
 import { getProducts } from "../services/api";
 import ProductCard from "./ProductCard";
@@ -70,7 +71,6 @@ function ProductList() {
 
   const productList = products ?? [];
 
-  // Get unique categories
   const categories = [
     "All",
     ...new Set(
@@ -80,7 +80,6 @@ function ProductList() {
     ),
   ];
 
-  // Filter by category
   const filteredProducts =
     selectedCategory === "All"
       ? productList
@@ -89,7 +88,6 @@ function ProductList() {
             product.category === selectedCategory
         );
 
-  // Only show 4 products
   const displayedProducts = filteredProducts.slice(0, 5);
 
   return (
@@ -98,7 +96,7 @@ function ProductList() {
         <div
           className="relative overflow-hidden rounded-3xl bg-cover bg-center bg-no-repeat px-6 py-12 text-white sm:px-10 lg:px-16 lg:py-16"
           style={{
-            backgroundImage: "url('/heroBackground.png')",
+            backgroundImage: `url('${backgroundImage}')`,
           }}
         >
               <div className="relative z-10 max-w-2xl">
@@ -155,7 +153,6 @@ function ProductList() {
           </div>
         </section>
 
-        {/* PRODUCTS */}
         <section id="products">
           <div className="mb-6 flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
             <div>

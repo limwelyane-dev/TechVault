@@ -9,12 +9,11 @@ const LoginLoader = () => {
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       transition={{ duration: 0.35 }}
-      className="fixed inset-0 z-[9999] flex items-center justify-center
+      className="fixed inset-0 z-9999 flex items-center justify-center
         bg-[#05070c]/95 backdrop-blur-xl"
     >
       <div className="flex flex-col items-center text-center">
 
-        {/* Animated glowing rings */}
         <div className="relative mb-10 flex h-28 w-28 items-center justify-center">
 
           <motion.div
@@ -60,7 +59,6 @@ const LoginLoader = () => {
           </motion.div>
         </div>
 
-        {/* Brand */}
         <motion.h2
           initial={{ y: 10, opacity: 0 }}
           animate={{ y: 0, opacity: 1 }}
@@ -73,7 +71,6 @@ const LoginLoader = () => {
           Securely connecting your experience
         </p>
 
-        {/* Loading indicator */}
         <div className="mt-8 h-[2px] w-48 overflow-hidden rounded-full bg-white/10">
           <motion.div
             animate={{ x: ["-100%", "200%"] }}

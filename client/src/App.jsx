@@ -26,7 +26,6 @@ function App() {
       <BrowserRouter>
         <Routes>
 
-          {/* Public */}
           <Route path="/login" element={
             <AuthLayout>
               <Login />
@@ -37,7 +36,6 @@ function App() {
               <SignUp />
             </AuthLayout>} />
 
-          {/* Protected */}
           <Route element={<ProtectedRoute />}>
             <Route element={<Layout />}>
 
@@ -61,7 +59,6 @@ function App() {
                 element={<Cart />}
               />
 
-              {/* Admin */}
               <Route element={<AdminRoute />}>
 
                 <Route
@@ -84,7 +81,6 @@ function App() {
             </Route>
           </Route>
 
-          {/* Default */}
           <Route
             path="*"
             element={<Navigate to="/products" replace />}
